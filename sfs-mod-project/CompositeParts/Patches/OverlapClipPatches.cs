@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using CompositeParts.API;
@@ -13,9 +12,9 @@ using UnityEngine;
 namespace CompositeParts.Patches
 {
     /// <summary>
-    /// Allows overlapping/stacked parts in the VAB to stay full-color (not turn gray)
-    /// and still connect surfaces while the Part Clipping cheat remains turned OFF.
-    /// Uses dynamic Harmony method resolution for compatibility across SFS 1.5.9 - 1.7.
+    /// Allows overlapping/stacked composite parts in the VAB to stay full-color (not turn gray)
+    /// and still connect surfaces while the Part Clipping cheat remains turned OFF,
+    /// without letting unrelated non-composite parts clip when OverlapScope is CompositePartsOnly.
     /// </summary>
     internal static class OverlapClipPatches
     {
@@ -30,7 +29,10 @@ namespace CompositeParts.Patches
         private static MethodInfo _surfaceConnectPartsMethod;
 
         [ThreadStatic]
-        private static int _bypassDepth;
+        private static int _globalBypassDepth;
+
+        [ThreadStatic]
+        private static bool _inPromotePass;
 
         public static void Apply(Harmony harmony)
         {
@@ -40,12 +42,14 @@ namespace CompositeParts.Patches
             ResolveSandboxFields();
             ResolveGeometryHelpers();
 
+            PatchPairwiseOverlapMethods(harmony);
             PatchBuildGridMethods(harmony);
             PatchHoldGridMethods(harmony);
             PatchPartGridMethods(harmony);
             PatchSurfaceConnectionMethods(harmony);
 
-            Debug.Log("[CompositeParts] OverlapClipPatches initialized.");
+            Debug.Log("[CompositeParts] OverlapClipPatches initialized (default scope: " +
+                      CompositePartsSettings.Current.OverlapScope + ").");
         }
 
         public static void RefreshBuildGridVisuals()
@@ -121,6 +125,62 @@ namespace CompositeParts.Patches
             }
         }
 
+        private static void PatchPairwiseOverlapMethods(Harmony harmony)
+        {
+            string[] typeNames =
+            {
+                "SFS.Parts.Part_Utility",
+                "Part_Utility",
+                "SFS.Parts.Modules.PolygonData",
+                "PolygonData",
+                "SFS.Parts.Modules.Polygon_Utility",
+                "Polygon_Utility"
+            };
+
+            HashSet<Type> seenTypes = new HashSet<Type>();
+            for (int t = 0; t < typeNames.Length; t++)
+            {
+                Type target = AccessTools.TypeByName(typeNames[t]);
+                if (target == null || !seenTypes.Add(target)) continue;
+
+                List<MethodInfo> declared = AccessTools.GetDeclaredMethods(target);
+                for (int i = 0; i < declared.Count; i++)
+                {
+                    MethodInfo m = declared[i];
+                    if (m == null || m.IsAbstract || m.ContainsGenericParameters) continue;
+                    if (m.ReturnType != typeof(bool)) continue;
+
+                    bool isOverlapName =
+                        m.Name.IndexOf("Overlap", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        m.Name.IndexOf("Intersect", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                        m.Name.IndexOf("Collide", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (!isOverlapName) continue;
+
+                    ParameterInfo[] parameters = m.GetParameters();
+                    if (parameters.Length < 2) continue;
+
+                    bool isPartPair = parameters[0].ParameterType == typeof(Part) && parameters[1].ParameterType == typeof(Part);
+                    bool isPolygonDataPair =
+                        parameters[0].ParameterType == typeof(PolygonData) &&
+                        parameters[1].ParameterType == typeof(PolygonData);
+
+                    if (!isPartPair && !isPolygonDataPair) continue;
+
+                    try
+                    {
+                        harmony.Patch(
+                            m,
+                            prefix: new HarmonyMethod(typeof(OverlapClipPatches), nameof(PairwiseOverlapPrefix))
+                        );
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.LogWarning("[CompositeParts] Skipped pairwise overlap patch on " + target.Name + "." + m.Name + ": " + ex.Message);
+                    }
+                }
+            }
+        }
+
         private static void PatchBuildGridMethods(Harmony harmony)
         {
             string[] targetNames =
@@ -135,9 +195,14 @@ namespace CompositeParts.Patches
                 "HasOverlap"
             };
 
-            PatchNamedMethods(harmony, typeof(BuildGrid), targetNames,
+            PatchNamedMethods(
+                harmony,
+                typeof(BuildGrid),
+                targetNames,
                 new HarmonyMethod(typeof(OverlapClipPatches), nameof(GridPrefix)),
-                new HarmonyMethod(typeof(OverlapClipPatches), nameof(GridFinalizer)));
+                new HarmonyMethod(typeof(OverlapClipPatches), nameof(BuildGridPostfix)),
+                new HarmonyMethod(typeof(OverlapClipPatches), nameof(GridFinalizer))
+            );
         }
 
         private static void PatchHoldGridMethods(Harmony harmony)
@@ -154,9 +219,14 @@ namespace CompositeParts.Patches
                 "HasOverlap"
             };
 
-            PatchNamedMethods(harmony, typeof(HoldGrid), targetNames,
+            PatchNamedMethods(
+                harmony,
+                typeof(HoldGrid),
+                targetNames,
                 new HarmonyMethod(typeof(OverlapClipPatches), nameof(GridPrefix)),
-                new HarmonyMethod(typeof(OverlapClipPatches), nameof(GridFinalizer)));
+                null,
+                new HarmonyMethod(typeof(OverlapClipPatches), nameof(GridFinalizer))
+            );
         }
 
         private static void PatchPartGridMethods(Harmony harmony)
@@ -173,9 +243,14 @@ namespace CompositeParts.Patches
                 "UpdatePartColor"
             };
 
-            PatchNamedMethods(harmony, partGridType, targetNames,
+            PatchNamedMethods(
+                harmony,
+                partGridType,
+                targetNames,
                 new HarmonyMethod(typeof(OverlapClipPatches), nameof(GridPrefix)),
-                new HarmonyMethod(typeof(OverlapClipPatches), nameof(GridFinalizer)));
+                null,
+                new HarmonyMethod(typeof(OverlapClipPatches), nameof(GridFinalizer))
+            );
         }
 
         private static void PatchSurfaceConnectionMethods(Harmony harmony)
@@ -194,16 +269,6 @@ namespace CompositeParts.Patches
                     Debug.LogWarning("[CompositeParts] Could not patch SurfaceUtility.SurfacesConnect: " + ex.Message);
                 }
             }
-
-            // Also patch JointGroup.RecreateJoints / AddJoints if present so stacked parts attach in flight
-            Type jointGroupType = AccessTools.TypeByName("SFS.World.JointGroup") ?? AccessTools.TypeByName("JointGroup");
-            if (jointGroupType != null)
-            {
-                string[] jointMethods = { "RecreateJoints", "CreateJoints" };
-                PatchNamedMethods(harmony, jointGroupType, jointMethods,
-                    new HarmonyMethod(typeof(OverlapClipPatches), nameof(GridPrefix)),
-                    new HarmonyMethod(typeof(OverlapClipPatches), nameof(GridFinalizer)));
-            }
         }
 
         private static void PatchNamedMethods(
@@ -211,6 +276,7 @@ namespace CompositeParts.Patches
             Type targetType,
             string[] names,
             HarmonyMethod prefix,
+            HarmonyMethod postfix,
             HarmonyMethod finalizer)
         {
             if (targetType == null) return;
@@ -227,7 +293,7 @@ namespace CompositeParts.Patches
                     {
                         try
                         {
-                            harmony.Patch(m, prefix: prefix, finalizer: finalizer);
+                            harmony.Patch(m, prefix: prefix, postfix: postfix, finalizer: finalizer);
                         }
                         catch (Exception ex)
                         {
@@ -251,45 +317,77 @@ namespace CompositeParts.Patches
             return _sandboxSettingsField.GetValue(main);
         }
 
-        private static void GridPrefix(object __instance, object[] __args, out bool __state)
+        private static bool IsNativePartClippingEnabled()
+        {
+            object settingsObj = GetSandboxSettingsObject();
+            if (settingsObj == null) return false;
+            return (bool)_partClippingField.GetValue(settingsObj);
+        }
+
+        /// <summary>
+        /// Pairwise overlap check bypass: ONLY suppresses collision when at least one of the two parts
+        /// is an eligible CompositePart (unless OverlapScope is explicitly set to AllParts).
+        /// Non-composite parts overlapping each other are NOT suppressed and still turn gray.
+        /// </summary>
+        private static bool PairwiseOverlapPrefix(object[] __args, ref bool __result)
+        {
+            if (BuildManager.main == null) return true;
+            if (!CompositePartsSettings.Current.AllowOverlapWithoutClippingCheat) return true;
+            if (IsNativePartClippingEnabled()) return true;
+            if (__args == null || __args.Length < 2) return true;
+
+            Part partA = ResolvePartFromArg(__args[0]);
+            Part partB = ResolvePartFromArg(__args[1]);
+            if (partA == null || partB == null || partA == partB) return true;
+
+            if (CompositePartsAPI.ShouldAllowOverlapWithoutCheat(partA, partB))
+            {
+                __result = false;
+                return false;
+            }
+
+            return true;
+        }
+
+        private static Part ResolvePartFromArg(object arg)
+        {
+            if (arg is Part p) return p;
+            if (arg is Component c) return c.GetComponentInParent<Part>();
+            return null;
+        }
+
+        /// <summary>
+        /// Only flips partClipping temporarily when OverlapScope == AllParts.
+        /// When OverlapScope == CompositePartsOnly, partClipping stays FALSE so normal parts
+        /// still obey the clipping rules, and BuildGridPostfix promotes eligible composite overlaps.
+        /// </summary>
+        private static void GridPrefix(out bool __state)
         {
             __state = false;
 
-            if (!CompositePartsSettings.Current.AllowOverlapWithoutClippingCheat)
-            {
-                return;
-            }
+            if (!CompositePartsSettings.Current.AllowOverlapWithoutClippingCheat) return;
+            if (CompositePartsSettings.Current.OverlapScope != CompositeOverlapScope.AllParts) return;
 
             object settingsObj = GetSandboxSettingsObject();
             if (settingsObj == null) return;
 
             bool currentClip = (bool)_partClippingField.GetValue(settingsObj);
-            if (currentClip)
-            {
-                // Native Part Clipping cheat is already ON; nothing to override.
-                return;
-            }
+            if (currentClip) return;
 
-            if (CompositePartsSettings.Current.OverlapScope == CompositeOverlapScope.CompositePartsOnly &&
-                !ContainsEligibleCompositePart(__instance, __args))
-            {
-                return;
-            }
-
-            if (_bypassDepth == 0)
+            if (_globalBypassDepth == 0)
             {
                 _partClippingField.SetValue(settingsObj, true);
                 __state = true;
             }
 
-            _bypassDepth++;
+            _globalBypassDepth++;
         }
 
         private static void GridFinalizer(bool __state)
         {
-            if (_bypassDepth > 0)
+            if (_globalBypassDepth > 0)
             {
-                _bypassDepth--;
+                _globalBypassDepth--;
             }
 
             if (__state)
@@ -298,6 +396,142 @@ namespace CompositeParts.Patches
                 if (settingsObj != null)
                 {
                     _partClippingField.SetValue(settingsObj, false);
+                }
+            }
+        }
+
+        /// <summary>
+        /// In CompositePartsOnly mode, if vanilla BuildGrid placed a CompositePart (or the base part
+        /// solely overlapping that CompositePart) into inactiveGrid (gray), promote only those
+        /// allowed-overlap parts back to activeGrid while leaving normal overlapping parts gray.
+        /// </summary>
+        private static void BuildGridPostfix(object __instance)
+        {
+            if (_inPromotePass) return;
+            if (!CompositePartsSettings.Current.AllowOverlapWithoutClippingCheat) return;
+            if (CompositePartsSettings.Current.OverlapScope != CompositeOverlapScope.CompositePartsOnly) return;
+            if (IsNativePartClippingEnabled()) return;
+
+            if (!(__instance is BuildGrid buildGrid)) return;
+
+            object activeGrid = AccessTools.Field(typeof(BuildGrid), "activeGrid")?.GetValue(buildGrid);
+            object inactiveGrid = AccessTools.Field(typeof(BuildGrid), "inactiveGrid")?.GetValue(buildGrid);
+            if (activeGrid == null || inactiveGrid == null) return;
+
+            Part[] activeParts = GetGridParts(activeGrid);
+            Part[] inactiveParts = GetGridParts(inactiveGrid);
+            if (inactiveParts.Length == 0) return;
+
+            List<Part> allGridParts = new List<Part>(activeParts.Length + inactiveParts.Length);
+            allGridParts.AddRange(activeParts);
+            allGridParts.AddRange(inactiveParts);
+
+            List<Part> toPromote = new List<Part>();
+            for (int i = 0; i < inactiveParts.Length; i++)
+            {
+                Part candidate = inactiveParts[i];
+                if (candidate == null) continue;
+
+                if (CanPromoteFromInactive(candidate, allGridParts))
+                {
+                    toPromote.Add(candidate);
+                }
+            }
+
+            if (toPromote.Count == 0) return;
+
+            _inPromotePass = true;
+            try
+            {
+                Part[] promotedArray = toPromote.ToArray();
+                InvokePartGridMethod(inactiveGrid, "RemoveParts", promotedArray);
+                InvokePartGridMethod(activeGrid, "AddParts", promotedArray);
+
+                // Refresh active colors without re-demoting promoted parts
+                InvokePartGridMethod(activeGrid, "UpdateBuildSpace", null);
+                InvokePartGridMethod(inactiveGrid, "UpdateBuildSpace", null);
+            }
+            catch (Exception ex)
+            {
+                Debug.LogWarning("[CompositeParts] Failed promoting eligible composite parts from inactiveGrid: " + ex.Message);
+            }
+            finally
+            {
+                _inPromotePass = false;
+            }
+        }
+
+        private static bool CanPromoteFromInactive(Part candidate, List<Part> allParts)
+        {
+            bool touchesAnyAllowedCompositeOverlap = false;
+
+            for (int i = 0; i < allParts.Count; i++)
+            {
+                Part other = allParts[i];
+                if (other == null || other == candidate) continue;
+
+                if (!DoPartsOverlapInWorld(candidate, other))
+                {
+                    continue;
+                }
+
+                // If candidate has ANY overlap with another part that is NOT allowed by CompositeParts,
+                // keep candidate gray in inactiveGrid.
+                if (!CompositePartsAPI.ShouldAllowOverlapWithoutCheat(candidate, other))
+                {
+                    return false;
+                }
+
+                touchesAnyAllowedCompositeOverlap = true;
+            }
+
+            // Only promote if the grayed part actually overlapped an eligible CompositePart
+            // (and had zero disallowed overlaps with normal parts).
+            return touchesAnyAllowedCompositeOverlap;
+        }
+
+        private static Part[] GetGridParts(object gridObj)
+        {
+            if (gridObj == null) return Array.Empty<Part>();
+
+            FieldInfo partsHolderField = AccessTools.Field(gridObj.GetType(), "partsHolder");
+            object holder = partsHolderField?.GetValue(gridObj);
+            if (holder is PartHolder partHolder)
+            {
+                return partHolder.GetArray() ?? Array.Empty<Part>();
+            }
+            return Array.Empty<Part>();
+        }
+
+        private static void InvokePartGridMethod(object gridObj, string methodName, Part[] parts)
+        {
+            if (gridObj == null) return;
+
+            List<MethodInfo> methods = AccessTools.GetDeclaredMethods(gridObj.GetType());
+            for (int i = 0; i < methods.Count; i++)
+            {
+                MethodInfo m = methods[i];
+                if (!string.Equals(m.Name, methodName, StringComparison.Ordinal)) continue;
+
+                ParameterInfo[] p = m.GetParameters();
+                if (parts == null && p.Length == 0)
+                {
+                    m.Invoke(gridObj, null);
+                    return;
+                }
+
+                if (parts != null && p.Length == 1)
+                {
+                    if (p[0].ParameterType == typeof(Part[]))
+                    {
+                        m.Invoke(gridObj, new object[] { parts });
+                        return;
+                    }
+                    if (p[0].ParameterType == typeof(List<Part>))
+                    {
+                        m.Invoke(gridObj, new object[] { new List<Part>(parts) });
+                        return;
+                    }
                 }
             }
         }
@@ -403,63 +637,6 @@ namespace CompositeParts.Patches
                 }
             }
 
-            return false;
-        }
-
-        private static bool ContainsEligibleCompositePart(object instance, object[] args)
-        {
-            if (args != null)
-            {
-                for (int i = 0; i < args.Length; i++)
-                {
-                    if (InspectObjectForCompositePart(args[i])) return true;
-                }
-            }
-
-            if (instance is BuildGrid buildGrid)
-            {
-                object activeGrid = AccessTools.Field(typeof(BuildGrid), "activeGrid")?.GetValue(buildGrid);
-                if (activeGrid != null && GridHasEligibleComposite(activeGrid)) return true;
-            }
-
-            if (BuildManager.main != null)
-            {
-                object holdGrid = AccessTools.Field(typeof(BuildManager), "holdGrid")?.GetValue(BuildManager.main);
-                if (holdGrid != null && GridHasEligibleComposite(holdGrid)) return true;
-            }
-
-            return false;
-        }
-
-        private static bool GridHasEligibleComposite(object gridObj)
-        {
-            if (gridObj == null) return false;
-
-            FieldInfo partsHolderField = AccessTools.Field(gridObj.GetType(), "partsHolder");
-            object holder = partsHolderField?.GetValue(gridObj);
-            if (holder is PartHolder partHolder)
-            {
-                Part[] parts = partHolder.GetArray();
-                for (int i = 0; i < parts.Length; i++)
-                {
-                    if (IsPartOverlapAllowed(parts[i])) return true;
-                }
-            }
-            return false;
-        }
-
-        private static bool InspectObjectForCompositePart(object arg)
-        {
-            if (arg == null) return false;
-            if (arg is Part singlePart) return IsPartOverlapAllowed(singlePart);
-
-            if (arg is IEnumerable enumerable && !(arg is string))
-            {
-                foreach (object item in enumerable)
-                {
-                    if (item is Part p && IsPartOverlapAllowed(p)) return true;
-                }
-            }
             return false;
         }
 

@@ -61,14 +61,19 @@ When SFS's **Part Clipping** cheat is turned OFF, overlapping two parts normally
 
 - **Mod-wide `settings.json`** (auto-created in `Mods/CompositeParts/settings.json`, or toggled live in the VAB with **`O`**):
   - `AllowOverlapWithoutClippingCheat` (`true` by default)
-  - `OverlapScope`: `"AllParts"` or `"CompositePartsOnly"`
-  - `ConnectSurfacesOnOverlap`: `true` (allows stacked/overlaid parts to form surface/joint attachments)
+  - `OverlapScope`: `"CompositePartsOnly"` (default — normal parts still obey Part Clipping) or `"AllParts"`
+  - `ConnectSurfacesOnOverlap`: `true` (allows stacked/overlaid composite parts to form surface/joint attachments)
 - **Per-part & API configuration**:
   ```csharp
-  CompositePartsAPI.ConfigureOverlapBehavior(
-      allowOverlapWithoutClippingCheat: true,
-      scope: CompositeOverlapScope.AllParts,
-      connectSurfacesOnOverlap: true
+  CompositePartsAPI.RegisterFromBlueprintFile(
+      modId: ModNameID,
+      partId: "career_science_pod",
+      blueprintPath: bpPath,
+      options: new CompositePartOptions
+      {
+          AllowOverlapWithoutClippingCheat = true,
+          ConnectSurfacesOnOverlap = true
+      }
   );
   ```
 

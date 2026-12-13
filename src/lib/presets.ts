@@ -101,7 +101,7 @@ export const BLUEPRINT_PRESETS: BlueprintPreset[] = [
       scienceYield: 25,
       allowOverlapWithoutClipping: true,
       connectSurfacesOnOverlap: true,
-      overlapScope: 'allParts',
+      overlapScope: 'compositePartsOnly',
       hooks: {
         onPartActivated: true,
         onOrbitReached: true,
@@ -177,7 +177,7 @@ export const BLUEPRINT_PRESETS: BlueprintPreset[] = [
       scienceYield: 40,
       allowOverlapWithoutClipping: true,
       connectSurfacesOnOverlap: true,
-      overlapScope: 'allParts',
+      overlapScope: 'compositePartsOnly',
       hooks: {
         onPartActivated: true,
         onOrbitReached: false,
@@ -261,7 +261,7 @@ export const BLUEPRINT_PRESETS: BlueprintPreset[] = [
       scienceYield: 0,
       allowOverlapWithoutClipping: true,
       connectSurfacesOnOverlap: true,
-      overlapScope: 'allParts',
+      overlapScope: 'compositePartsOnly',
       hooks: {
         onPartActivated: true,
         onOrbitReached: false,

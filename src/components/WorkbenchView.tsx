@@ -332,8 +332,9 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
           <div>
             <h2 className="text-sm font-semibold text-white">Overlap &amp; Surface Attachment</h2>
             <p className="mt-0.5 text-xs text-slate-400">
-              Keep overlaid VAB parts full-color and attached while Part Clipping cheat stays off
-              (VAB hotkey <span className="font-mono text-cyan-300">O</span>).
+              Keep overlaid composite parts full-color and attached while Part Clipping cheat stays
+              off (vanilla parts still obey clipping; VAB hotkey{' '}
+              <span className="font-mono text-cyan-300">O</span>).
             </p>
           </div>
 
@@ -379,8 +380,8 @@ export const WorkbenchView: React.FC<WorkbenchViewProps> = ({
             <div className="mt-1.5 grid grid-cols-2 gap-1 rounded border border-slate-800 bg-[#0B0E14] p-0.5">
               {(
                 [
-                  { id: 'allParts', label: 'All Parts' },
                   { id: 'compositePartsOnly', label: 'Composite Only' },
+                  { id: 'allParts', label: 'All Parts' },
                 ] as { id: OverlapScope; label: string }[]
               ).map((opt) => (
                 <button

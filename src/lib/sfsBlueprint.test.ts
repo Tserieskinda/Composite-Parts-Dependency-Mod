@@ -21,7 +21,7 @@ const baseConfig: CompositePartConfig = {
   scienceYield: 25,
   allowOverlapWithoutClipping: true,
   connectSurfacesOnOverlap: true,
-  overlapScope: 'allParts',
+  overlapScope: 'compositePartsOnly',
   hooks: {
     onPartActivated: true,
     onOrbitReached: true,
@@ -107,7 +107,7 @@ test('generateDependentModSnippet and manifest include configured IDs', () => {
   const manifest = generateCompositeManifestJson(baseConfig);
 
   assert.match(snippet, /CompositePartsAPI\.RegisterFromBlueprintFile/);
-  assert.match(snippet, /CompositePartsAPI\.ConfigureOverlapBehavior/);
+  assert.doesNotMatch(snippet, /CompositePartsAPI\.ConfigureOverlapBehavior/);
   assert.match(snippet, /AllowOverlapWithoutClippingCheat = true/);
   assert.match(snippet, /ConnectSurfacesOnOverlap = true/);
   assert.match(snippet, /orbital_science_pod/);

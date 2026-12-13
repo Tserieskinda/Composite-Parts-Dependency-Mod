@@ -137,7 +137,7 @@ namespace CompositeParts.API
 
         public static void ConfigureOverlapBehavior(
             bool allowOverlapWithoutClippingCheat,
-            CompositeOverlapScope scope = CompositeOverlapScope.AllParts,
+            CompositeOverlapScope scope = CompositeOverlapScope.CompositePartsOnly,
             bool connectSurfacesOnOverlap = true)
         {
             CompositePartsSettingsData cfg = CompositePartsSettings.Current;

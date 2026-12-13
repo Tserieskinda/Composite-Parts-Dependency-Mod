@@ -406,17 +406,14 @@ export function generateDependentModSnippet(
       ? 'CompositeAnchorMode.RootPart'
       : 'CompositeAnchorMode.Centroid';
 
-  const scopeEnum =
-    config.overlapScope === 'compositePartsOnly'
-      ? 'CompositeOverlapScope.CompositePartsOnly'
-      : 'CompositeOverlapScope.AllParts';
+  const includeGlobalOverlapOverride = config.overlapScope === 'allParts';
 
   const safeModClass = (config.ownerModId || 'CareerScienceMod').replace(/[^a-zA-Z0-9_]/g, '') || 'CareerScienceMod';
   const lines: string[] = [
     'using System.Collections.Generic;',
     'using System.IO;',
     'using CompositeParts.API;',
-    'using CompositeParts.Core;',
+    ...(includeGlobalOverlapOverride ? ['using CompositeParts.Core;'] : []),
     'using ModLoader;',
     'using SFS.UI;',
     '',
@@ -439,12 +436,16 @@ export function generateDependentModSnippet(
     '',
     '        public override void Load()',
     '        {',
-    `            CompositePartsAPI.ConfigureOverlapBehavior(`,
-    `                allowOverlapWithoutClippingCheat: ${config.allowOverlapWithoutClipping ? 'true' : 'false'},`,
-    `                scope: ${scopeEnum},`,
-    `                connectSurfacesOnOverlap: ${config.connectSurfacesOnOverlap ? 'true' : 'false'}`,
-    '            );',
-    '',
+    ...(includeGlobalOverlapOverride
+      ? [
+          '            CompositePartsAPI.ConfigureOverlapBehavior(',
+          `                allowOverlapWithoutClippingCheat: ${config.allowOverlapWithoutClipping ? 'true' : 'false'},`,
+          '                scope: CompositeOverlapScope.AllParts,',
+          `                connectSurfacesOnOverlap: ${config.connectSurfacesOnOverlap ? 'true' : 'false'}`,
+          '            );',
+          '',
+        ]
+      : []),
     `            string bpPath = Path.Combine(ModFolder, "Blueprints", "${config.partId}.bp");`,
     '',
     '            CompositePartsAPI.RegisterFromBlueprintFile(',

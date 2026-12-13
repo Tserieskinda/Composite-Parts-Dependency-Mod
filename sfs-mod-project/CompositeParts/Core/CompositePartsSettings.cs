@@ -14,8 +14,9 @@ namespace CompositeParts.Core
     [Serializable]
     public class CompositePartsSettingsData
     {
+        public int ConfigVersion = 2;
         public bool AllowOverlapWithoutClippingCheat = true;
-        public CompositeOverlapScope OverlapScope = CompositeOverlapScope.AllParts;
+        public CompositeOverlapScope OverlapScope = CompositeOverlapScope.CompositePartsOnly;
         public bool ConnectSurfacesOnOverlap = true;
         public bool PreservePartClippingCheatFlag = true;
     }
@@ -23,9 +24,11 @@ namespace CompositeParts.Core
     /// <summary>
     /// Persistent configuration for CompositeParts dependency behavior,
     /// stored as settings.json inside the CompositeParts mod folder.
+    /// Defaults to CompositePartsOnly so vanilla parts still obey the Part Clipping cheat.
     /// </summary>
     public static class CompositePartsSettings
     {
+        private const int CurrentConfigVersion = 2;
         private static CompositePartsSettingsData _current = new CompositePartsSettingsData();
         private static bool _loaded;
 
@@ -69,7 +72,18 @@ namespace CompositeParts.Core
                 CompositePartsSettingsData parsed = JsonConvert.DeserializeObject<CompositePartsSettingsData>(json);
                 if (parsed != null)
                 {
-                    _current = parsed;
+                    if (parsed.ConfigVersion < CurrentConfigVersion)
+                    {
+                        // Migrate v1 configs that defaulted to AllParts back to safe CompositePartsOnly
+                        parsed.OverlapScope = CompositeOverlapScope.CompositePartsOnly;
+                        parsed.ConfigVersion = CurrentConfigVersion;
+                        _current = parsed;
+                        Save();
+                    }
+                    else
+                    {
+                        _current = parsed;
+                    }
                 }
             }
             catch (Exception ex)
