@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using CompositeParts.API;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -44,7 +45,8 @@ namespace CompositeParts.Core
                     Index = i,
                     PartName = pObj.Value<string>("n") ?? "Fuel Tank",
                     LocalPosition = ReadVector2(pObj["p"]),
-                    Orientation = ReadVector3(pObj["o"], new Vector3(1f, 1f, 0f))
+                    Orientation = ReadVector3(pObj["o"], new Vector3(1f, 1f, 0f)),
+                    Burns = ReadBurnData(pObj["burns"] as JObject)
                 };
 
                 ReadNumberDict(pObj["N"] as JObject, sub.NumberVariables);
@@ -230,13 +232,13 @@ namespace CompositeParts.Core
             double width = 1.0;
             double height = 1.0;
 
-            if (sub.NumberVariables.TryGetValue("width_original", out double w)) width = Math.Max(0.15, w);
-            else if (sub.NumberVariables.TryGetValue("size", out double s)) width = Math.Max(0.15, s);
+            if (sub.NumberVariables.TryGetValue("width_original", out double w)) width = Math.Max(0.0001, w);
+            else if (sub.NumberVariables.TryGetValue("size", out double s)) width = Math.Max(0.0001, s);
 
-            if (sub.NumberVariables.TryGetValue("height", out double h)) height = Math.Max(0.15, h);
+            if (sub.NumberVariables.TryGetValue("height", out double h)) height = Math.Max(0.0001, h);
 
-            float sx = Math.Abs(sub.Orientation.x) > 0.01f ? Math.Abs(sub.Orientation.x) : 1f;
-            float sy = Math.Abs(sub.Orientation.y) > 0.01f ? Math.Abs(sub.Orientation.y) : 1f;
+            float sx = Math.Abs(sub.Orientation.x) > 0.00001f ? Math.Abs(sub.Orientation.x) : 1f;
+            float sy = Math.Abs(sub.Orientation.y) > 0.00001f ? Math.Abs(sub.Orientation.y) : 1f;
 
             float finalW = (float)width * sx;
             float finalH = (float)height * sy;
@@ -260,13 +262,22 @@ namespace CompositeParts.Core
         {
             double w = 1.0;
             double h = 1.0;
-            sub.NumberVariables.TryGetValue("width_original", out w);
-            sub.NumberVariables.TryGetValue("height", out h);
-            if (w <= 0) w = 1.0;
-            if (h <= 0) h = 1.0;
+            if (!sub.NumberVariables.TryGetValue("width_original", out w) &&
+                !sub.NumberVariables.TryGetValue("size", out w))
+            {
+                w = 1.0;
+            }
+            if (!sub.NumberVariables.TryGetValue("height", out h))
+            {
+                h = 1.0;
+            }
+            if (w <= 0) w = 0.0001;
+            if (h <= 0) h = 0.0001;
 
-            float area = (float)(w * h * Math.Max(0.1f, Math.Abs(sub.Orientation.x)) * Math.Max(0.1f, Math.Abs(sub.Orientation.y)));
-            return Mathf.Clamp(area * 0.22f, 0.04f, 50f);
+            float sx = Math.Abs(sub.Orientation.x) > 0.00001f ? Math.Abs(sub.Orientation.x) : 1f;
+            float sy = Math.Abs(sub.Orientation.y) > 0.00001f ? Math.Abs(sub.Orientation.y) : 1f;
+            float area = (float)(w * h * sx * sy);
+            return Mathf.Clamp(area * 0.22f, 0.01f, 50f);
         }
 
         private static Rect ExpandRect(Rect r, float margin)
@@ -299,12 +310,37 @@ namespace CompositeParts.Core
             );
         }
 
+        private static CompositeBurnData ReadBurnData(JObject obj)
+        {
+            if (obj == null) return null;
+
+            float angle = obj["angle"] != null ? obj.Value<float>("angle") : 0f;
+            float intensity = obj["intensity"] != null ? obj.Value<float>("intensity") : 0f;
+            float x = obj["x"] != null ? obj.Value<float>("x") : 0f;
+            string top = obj["top"] != null ? obj.Value<string>("top") ?? string.Empty : string.Empty;
+            string bottom = obj["bottom"] != null ? obj.Value<string>("bottom") ?? string.Empty : string.Empty;
+
+            return new CompositeBurnData
+            {
+                Angle = angle,
+                Intensity = intensity,
+                X = x,
+                Top = top,
+                Bottom = bottom
+            };
+        }
+
         private static void ReadNumberDict(JObject obj, Dictionary<string, double> target)
         {
             if (obj == null) return;
             foreach (KeyValuePair<string, JToken> kv in obj)
             {
-                if (kv.Value != null && double.TryParse(kv.Value.ToString(), out double val))
+                if (kv.Value == null) continue;
+                if (kv.Value.Type == JTokenType.Float || kv.Value.Type == JTokenType.Integer)
+                {
+                    target[kv.Key] = kv.Value.Value<double>();
+                }
+                else if (double.TryParse(kv.Value.ToString(), NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out double val))
                 {
                     target[kv.Key] = val;
                 }

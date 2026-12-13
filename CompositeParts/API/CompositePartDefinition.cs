@@ -29,6 +29,15 @@ namespace CompositeParts.API
         public Dictionary<string, string> CustomMetadata = new Dictionary<string, string>();
     }
 
+    public class CompositeBurnData
+    {
+        public float Angle;
+        public float Intensity;
+        public float X;
+        public string Top = string.Empty;
+        public string Bottom = string.Empty;
+    }
+
     public class CompositeSubPart
     {
         public int Index;
@@ -38,6 +47,7 @@ namespace CompositeParts.API
         public Dictionary<string, double> NumberVariables = new Dictionary<string, double>();
         public Dictionary<string, bool> ToggleVariables = new Dictionary<string, bool>();
         public Dictionary<string, string> TextVariables = new Dictionary<string, string>();
+        public CompositeBurnData Burns;
     }
 
     public class CompositeJointEdge

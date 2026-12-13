@@ -138,18 +138,33 @@ namespace CompositeParts.Core
                 subInstance.name = def.RuntimePartName + "_sub_" + i;
                 subInstance.transform.localPosition = new Vector3(sub.LocalPosition.x, sub.LocalPosition.y, 0f);
 
-                if (subInstance.orientation != null && !ReferenceEquals(subInstance.orientation.orientation, null))
+                CompositeSubPartState subState = subInstance.gameObject.AddComponent<CompositeSubPartState>();
+                subState.PopulateFrom(sub);
+
+                // Prevent welded sub-parts from auto-adapting width_a/width_b to adjacent sub-parts
+                CompositePartController.DisableAdaptModules(subInstance.gameObject, destroyImmediate: true);
+
+                // Apply BP variables (with save=true) and orientation BEFORE initializing meshes/skins
+                CompositePartController.ApplyVariablesToSubPart(subInstance.gameObject, subState);
+                CompositePartController.ApplyOrientationToSubPart(subInstance.gameObject, sub.Orientation);
+
+                // Bake sub-part visuals/meshes/skins/burns while subInstance is still a complete Part
+                try
                 {
-                    subInstance.orientation.orientation.Value = new Orientation(sub.Orientation.x, sub.Orientation.y, sub.Orientation.z);
-                    subInstance.orientation.ApplyOrientation();
+                    var initMethod = AccessTools.Method(typeof(Part), "Initialize_Part", Type.EmptyTypes)
+                        ?? AccessTools.Method(typeof(Part), "Initialize", Type.EmptyTypes);
+                    initMethod?.Invoke(subInstance, null);
                 }
-                else
+                catch (Exception ex)
                 {
-                    subInstance.transform.localEulerAngles = new Vector3(0f, 0f, sub.Orientation.z);
-                    subInstance.transform.localScale = new Vector3(sub.Orientation.x, sub.Orientation.y, 1f);
+                    Debug.LogWarning("[CompositeParts] Initialize_Part warning on sub-part '" + sub.PartName + "': " + ex.Message);
                 }
 
-                ApplySubPartVariables(subInstance, sub);
+                CompositePartController.RefreshSubPartSkinsAndMeshes(subInstance.gameObject);
+                if (subState.HasBurn)
+                {
+                    CompositePartController.ApplyBurnDataToSubPart(subInstance.gameObject, subState, null);
+                }
 
                 // Preserve child onPartUsed UnityEvent before stripping duplicate Part component
                 if (subInstance.onPartUsed != null && subInstance.onPartUsed.GetPersistentEventCount() > 0)
@@ -288,28 +303,6 @@ namespace CompositeParts.Core
 
             var moduleCountDict = AccessTools.Field(typeof(Part), "moduleCount")?.GetValue(part) as Dictionary<string, int>;
             if (moduleCountDict != null) moduleCountDict.Clear();
-        }
-
-        private static void ApplySubPartVariables(Part subPart, CompositeSubPart sub)
-        {
-            if (subPart == null || subPart.variablesModule == null) return;
-
-            ValueTuple<bool, bool> addIfMissing = new ValueTuple<bool, bool>(true, false);
-
-            foreach (KeyValuePair<string, double> kv in sub.NumberVariables)
-            {
-                subPart.variablesModule.doubleVariables.SetValue(kv.Key, kv.Value, addIfMissing);
-            }
-
-            foreach (KeyValuePair<string, bool> kv in sub.ToggleVariables)
-            {
-                subPart.variablesModule.boolVariables.SetValue(kv.Key, kv.Value, addIfMissing);
-            }
-
-            foreach (KeyValuePair<string, string> kv in sub.TextVariables)
-            {
-                subPart.variablesModule.stringVariables.SetValue(kv.Key, kv.Value, addIfMissing);
-            }
         }
     }
 }

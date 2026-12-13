@@ -1,0 +1,19 @@
+{
+  "OwnerModId": "CareerScienceExample",
+  "PartId": "orbital_science_pod",
+  "DisplayName": "Orbital Science Pod",
+  "Description": "Merged BP-edited probe, magnetometer mast, and dual solar collectors for Career science.",
+  "Category": "Science",
+  "BlueprintFile": "orbital_science_pod.bp",
+  "AnchorMode": "Centroid",
+  "RequireSingleConnectedComponent": true,
+  "ForwardSubPartUseEvents": true,
+  "AllowOverlapWithoutClippingCheat": true,
+  "ConnectSurfacesOnOverlap": true,
+  "MassOverride": -1,
+  "CustomMetadata": {
+    "scienceYield": "25",
+    "emitOrbitHook": "true",
+    "overlapScope": "compositePartsOnly"
+  }
+}

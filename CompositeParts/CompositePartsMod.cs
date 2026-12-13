@@ -40,7 +40,8 @@ namespace CompositeParts
             CompositePartsSettings.Load();
 
             _harmony = new Harmony(ModNameID);
-            _harmony.PatchAll();
+            ApplyAllPatchesSafe(_harmony);
+            RuntimeVisualPatches.Apply(_harmony);
             OverlapClipPatches.Apply(_harmony);
 
             SceneHelper.OnBuildSceneLoaded += OnBuildSceneLoaded;
@@ -48,6 +49,26 @@ namespace CompositeParts
             SceneHelper.OnHomeSceneLoaded += OnHomeSceneLoaded;
 
             Debug.Log("[CompositeParts] Early_Load initialized and Harmony patches applied.");
+        }
+
+        private static void ApplyAllPatchesSafe(Harmony harmony)
+        {
+            foreach (Type type in AccessTools.GetTypesFromAssembly(typeof(CompositePartsMod).Assembly))
+            {
+                try
+                {
+                    if (HarmonyMethodExtensions.GetFromType(type).Count == 0 &&
+                        type.GetCustomAttributes(typeof(HarmonyPatch), true).Length == 0)
+                    {
+                        continue;
+                    }
+                    harmony.CreateClassProcessor(type).Patch();
+                }
+                catch (Exception ex)
+                {
+                    Debug.LogWarning("[CompositeParts] Skipped Harmony patch class '" + type.FullName + "': " + ex.Message);
+                }
+            }
         }
 
         public override void Load()

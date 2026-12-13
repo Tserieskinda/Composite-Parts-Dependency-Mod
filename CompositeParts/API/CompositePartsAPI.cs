@@ -104,12 +104,42 @@ namespace CompositeParts.API
                 return false;
             }
 
-            if (_definitions.TryGetValue(partIdOrRuntimeName, out definition))
+            if (_definitions.TryGetValue(partIdOrRuntimeName, out definition) ||
+                _byRuntimeName.TryGetValue(partIdOrRuntimeName, out definition))
             {
                 return true;
             }
 
-            return _byRuntimeName.TryGetValue(partIdOrRuntimeName, out definition);
+            const string cloneSuffix = "(Clone)";
+            if (partIdOrRuntimeName.EndsWith(cloneSuffix, StringComparison.Ordinal))
+            {
+                string trimmed = partIdOrRuntimeName.Substring(0, partIdOrRuntimeName.Length - cloneSuffix.Length).Trim();
+                if (_definitions.TryGetValue(trimmed, out definition) ||
+                    _byRuntimeName.TryGetValue(trimmed, out definition))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public static bool TryGetDefinition(Part part, out CompositePartDefinition definition)
+        {
+            if (part == null)
+            {
+                definition = null;
+                return false;
+            }
+
+            CompositePartController controller = part.GetComponent<CompositePartController>();
+            if (controller != null && controller.Definition != null)
+            {
+                definition = controller.Definition;
+                return true;
+            }
+
+            return TryGetDefinition(part.name, out definition);
         }
 
         public static IReadOnlyCollection<CompositePartDefinition> GetAllDefinitions()
@@ -120,8 +150,9 @@ namespace CompositeParts.API
         public static bool IsCompositePart(Part part)
         {
             if (part == null) return false;
+            CompositePartDefinition def;
             return part.GetComponent<CompositePartController>() != null ||
-                   _byRuntimeName.ContainsKey(part.name);
+                   TryGetDefinition(part, out def);
         }
 
         public static CompositePartController GetCompositeController(Part part)
@@ -156,8 +187,8 @@ namespace CompositeParts.API
 
             CompositePartDefinition defA = null;
             CompositePartDefinition defB = null;
-            bool hasA = partA != null && TryGetDefinition(partA.name, out defA);
-            bool hasB = partB != null && TryGetDefinition(partB.name, out defB);
+            bool hasA = partA != null && TryGetDefinition(partA, out defA);
+            bool hasB = partB != null && TryGetDefinition(partB, out defB);
 
             return (hasA && defA != null && defA.AllowOverlapWithoutClippingCheat) ||
                    (hasB && defB != null && defB.AllowOverlapWithoutClippingCheat);
@@ -171,8 +202,8 @@ namespace CompositeParts.API
 
             CompositePartDefinition defA = null;
             CompositePartDefinition defB = null;
-            bool hasA = partA != null && TryGetDefinition(partA.name, out defA);
-            bool hasB = partB != null && TryGetDefinition(partB.name, out defB);
+            bool hasA = partA != null && TryGetDefinition(partA, out defA);
+            bool hasB = partB != null && TryGetDefinition(partB, out defB);
 
             return (hasA && defA != null && defA.ConnectSurfacesOnOverlap) ||
                    (hasB && defB != null && defB.ConnectSurfacesOnOverlap);
