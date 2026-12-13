@@ -133,10 +133,27 @@ namespace CompositeParts
 
     internal class BuildOverlapHotkeyWatcher : MonoBehaviour
     {
+        private static System.Reflection.MethodInfo _getKeyDownMethod;
+        private static bool _lookupAttempted;
+
         private void Update()
         {
             if (Settings.HasNativeBuildKeyHook) return;
-            if (Input.GetKeyDown(Settings.GetToggleOverlapKeyCode()))
+
+            if (!_lookupAttempted)
+            {
+                _lookupAttempted = true;
+                Type inputType = AccessTools.TypeByName("UnityEngine.Input");
+                if (inputType != null)
+                {
+                    _getKeyDownMethod = AccessTools.Method(inputType, "GetKeyDown", new Type[] { typeof(KeyCode) });
+                }
+            }
+
+            if (_getKeyDownMethod == null) return;
+
+            object pressed = _getKeyDownMethod.Invoke(null, new object[] { Settings.GetToggleOverlapKeyCode() });
+            if (pressed is bool b && b)
             {
                 Settings.ToggleOverlapFromBuild();
             }

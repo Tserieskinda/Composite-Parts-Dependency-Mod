@@ -352,25 +352,51 @@ namespace CompositeParts.Patches
                 }
                 catch
                 {
-                    // Fall back to Collider2D / Bounds check below
+                    // Fall back to Collider2D / Renderer bounds check below
                 }
             }
 
-            Collider2D[] collidersA = a.GetComponentsInChildren<Collider2D>(false);
-            Collider2D[] collidersB = b.GetComponentsInChildren<Collider2D>(false);
-
-            for (int i = 0; i < collidersA.Length; i++)
+            Type collider2DType = AccessTools.TypeByName("UnityEngine.Collider2D");
+            PropertyInfo boundsProp = collider2DType != null ? AccessTools.Property(collider2DType, "bounds") : null;
+            if (collider2DType != null && boundsProp != null)
             {
-                Collider2D ca = collidersA[i];
-                if (ca == null) continue;
-                Bounds ba = ca.bounds;
+                Component[] collidersA = a.GetComponentsInChildren(collider2DType, false);
+                Component[] collidersB = b.GetComponentsInChildren(collider2DType, false);
+
+                for (int i = 0; i < collidersA.Length; i++)
+                {
+                    Component ca = collidersA[i];
+                    if (ca == null) continue;
+                    Bounds ba = (Bounds)boundsProp.GetValue(ca, null);
+                    ba.Expand(-0.02f);
+
+                    for (int j = 0; j < collidersB.Length; j++)
+                    {
+                        Component cb = collidersB[j];
+                        if (cb == null) continue;
+                        Bounds bb = (Bounds)boundsProp.GetValue(cb, null);
+                        if (ba.Intersects(bb))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            Renderer[] renderersA = a.GetComponentsInChildren<Renderer>(false);
+            Renderer[] renderersB = b.GetComponentsInChildren<Renderer>(false);
+            for (int i = 0; i < renderersA.Length; i++)
+            {
+                Renderer ra = renderersA[i];
+                if (ra == null) continue;
+                Bounds ba = ra.bounds;
                 ba.Expand(-0.02f);
 
-                for (int j = 0; j < collidersB.Length; j++)
+                for (int j = 0; j < renderersB.Length; j++)
                 {
-                    Collider2D cb = collidersB[j];
-                    if (cb == null) continue;
-                    if (ba.Intersects(cb.bounds))
+                    Renderer rb = renderersB[j];
+                    if (rb == null) continue;
+                    if (ba.Intersects(rb.bounds))
                     {
                         return true;
                     }

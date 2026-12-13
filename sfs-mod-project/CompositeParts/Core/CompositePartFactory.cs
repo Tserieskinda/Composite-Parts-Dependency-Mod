@@ -138,7 +138,7 @@ namespace CompositeParts.Core
                 subInstance.name = def.RuntimePartName + "_sub_" + i;
                 subInstance.transform.localPosition = new Vector3(sub.LocalPosition.x, sub.LocalPosition.y, 0f);
 
-                if (subInstance.orientation != null && subInstance.orientation.orientation != null)
+                if (subInstance.orientation != null && !ReferenceEquals(subInstance.orientation.orientation, null))
                 {
                     subInstance.orientation.orientation.Value = new Orientation(sub.Orientation.x, sub.Orientation.y, sub.Orientation.z);
                     subInstance.orientation.ApplyOrientation();
