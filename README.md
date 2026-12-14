@@ -687,3 +687,6 @@ namespace CareerScienceExampleMod
   Set `IsUnlockedPredicate` in `CompositePartOptions`, or leave it `null` (default) so `CareerState_HasPart_Patch` treats the composite part as unlocked.
 - **Duplicate `CompositeParts.dll` load errors in ModLoader**
   Ensure your dependent mod's `.csproj` sets `<Private>False</Private>` on the `CompositeParts` reference and never copies `CompositeParts.dll` into your dependent mod's own subfolder.
+
+  # Credits
+- Gemini
