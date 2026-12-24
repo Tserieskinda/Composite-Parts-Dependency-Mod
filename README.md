@@ -137,96 +137,7 @@ Spaceflight Simulator Game/
 | `MassOverride` | `float` | `-1` | Set `> 0` to force exact mass (in tonnes); `-1` sums estimated sub-part masses. |
 | `AllowOverlapWithoutClippingCheat` | `bool` | `true` | Keeps this composite part full-color when overlapping in VAB without clipping cheat. |
 | `ConnectSurfacesOnOverlap` | `bool` | `true` | Enables surface/joint attachments on overlapping areas. |
-| `CosmeticOnly` | `bool` | `true` | **Visual-shell mode:** strips all gameplay modules from sub-parts so BP edits affect only looks/textures. |
-| `BlockedModules` | `string[]` | `[]` | Specific SFS module names to strip (e.g., `"ParachuteModule"`, `"ResourceModule"`, `"EngineModule"`). |
-| `PropertyOverrides` | `object` | `null` | Overrides resultant part stats (`HeatTolerance`, `DragMultiplier`, `ImpactTolerance`, `FuelCapacity`, `MaxTorque`, `ElectricCapacity`, `CenterOfMassOverride`). |
-| `Animations` | `object[]` | `[]` | Simple configurable sub-part animations (`Extend`, `Grow`, `Rotate`, `Pulse`). |
 | `CustomMetadata` | `object` | `{}` | Arbitrary key/value strings stored on `CompositePartDefinition.CustomMetadata`. |
-
-### Cosmetic-Only Mode, Feature Blocking & Property Overrides
-
-By default in older versions of `CompositeParts`, child SFS modules (like `ParachuteModule` or `ResourceModule`) stayed attached to welded sub-parts. With **Cosmetic-Only Mode** and `BlockedModules`, blueprints define **only the visual look and textures** while every gameplay feature and physical property of the resultant part is fully customizable:
-
-```json
-{
-  "CosmeticOnly": true,
-  "ForwardSubPartUseEvents": false,
-  "MassOverride": 0.45,
-  "BlockedModules": [
-    "ParachuteModule",
-    "ResourceModule",
-    "EngineModule",
-    "SolarPanelModule",
-    "DockingPortModule",
-    "SeparatorModule"
-  ],
-  "PropertyOverrides": {
-    "CenterOfMassOverride": { "x": 0.0, "y": -0.05 },
-    "HeatTolerance": 1400,
-    "DragMultiplier": 0.6,
-    "ImpactTolerance": 14,
-    "FuelCapacity": 0,
-    "MaxTorque": 0,
-    "ElectricCapacity": 0
-  }
-}
-```
-
-- Set `"CosmeticOnly": true` to strip all 12 standard gameplay modules automatically (parachutes cannot deploy, tanks hold zero fuel, engines cannot fire, docking ports cannot dock).
-- Or keep `"CosmeticOnly": false` and list only specific modules inside `BlockedModules` for hybrid parts.
-- Use `MassOverride` (in tonnes) and `PropertyOverrides` to set exact stats independent of the underlying blueprint parts.
-
-### Configurable Animations (`Extend`, `Grow`, `Rotate`, `Pulse`)
-
-Attach lightweight, declarative animations to any welded sub-part (`TargetSubPartIndex`, or `-1` for all sub-parts) without creating Unity AnimationClips:
-
-```json
-"Animations": [
-  {
-    "Id": "left_panel_extend",
-    "TargetSubPartIndex": 2,
-    "Type": "Extend",
-    "Trigger": "OnUse",
-    "DurationSeconds": 1.4,
-    "Easing": "EaseOutCubic",
-    "ReverseOnSecondClick": true,
-    "StartDeployed": false,
-    "ExtendOffset": { "x": -0.95, "y": 0.0 }
-  },
-  {
-    "Id": "inflatable_dome_grow",
-    "TargetSubPartIndex": 5,
-    "Type": "Grow",
-    "Trigger": "OnStage",
-    "DurationSeconds": 1.8,
-    "Easing": "EaseOutBack",
-    "ReverseOnSecondClick": true,
-    "StartDeployed": false,
-    "FromScale": { "x": 1.0, "y": 0.6 },
-    "ToScale": { "x": 2.1, "y": 2.1 }
-  }
-]
-```
-
-| Animation `Type` | Purpose | Key Parameters |
-| :--- | :--- | :--- |
-| `Extend` | Slides panels, booms, or telescoping masts | `ExtendOffset` (`x`, `y` in meters) |
-| `Grow` | Scales inflatables, habitats, or expandable shrouds | `FromScale`, `ToScale` (`x`, `y` multipliers) |
-| `Rotate` | Swings deployable arms, dishes, or flaps | `RotateDegrees` |
-| `Pulse` | Looping oscillation for beacons/scanners | `PulseAmplitude` |
-
-Supported `Trigger` values: `"ManualToggle"`, `"OnUse"`, `"OnStage"`, `"Loop"`.
-Supported `Easing` values: `"Linear"`, `"EaseInOut"`, `"EaseOutCubic"`, `"EaseOutBack"`.
-
-Trigger animations programmatically from any dependent C# mod:
-
-```csharp
-ctx.RootPart.GetComponent<CompositeParts.Core.CompositeAnimator>()?.Trigger(
-    CompositeAnimationTrigger.OnUse
-);
-```
-
-The ready-to-compile `CompositeFeatureFilter` and `CompositeAnimator` C# runtime implementation can be exported directly from the **Export → Blocker+Animator.cs** tab in **CompositeParts Blueprint Studio** and compiled with MSBuild / Rider against `.NET Framework 4.8` and the SFS `Dependencies` DLLs.
 
 ---
 
@@ -776,9 +687,6 @@ namespace CareerScienceExampleMod
   Set `IsUnlockedPredicate` in `CompositePartOptions`, or leave it `null` (default) so `CareerState_HasPart_Patch` treats the composite part as unlocked.
 - **Duplicate `CompositeParts.dll` load errors in ModLoader**
   Ensure your dependent mod's `.csproj` sets `<Private>False</Private>` on the `CompositeParts` reference and never copies `CompositeParts.dll` into your dependent mod's own subfolder.
-
-- **Note on MSBuild / C# DLL Compilation**
-  In web-only environments without `.NET Framework 4.8` / `msbuild` / `mono`, copy the generated `CompositeFeatureAndAnimator.cs` and `*_Registration.cs` files from the Blueprint Studio **Export** tab into your local `CompositeParts` solution alongside your SFS `Dependencies/` DLLs and build **Release | Any CPU** in Rider or with `msbuild CompositeParts.sln /p:Configuration=Release`.
 
   # Credits
 - Gemini
