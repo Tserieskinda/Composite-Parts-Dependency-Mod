@@ -1,5 +1,0 @@
-{
-  "name": "CompositeParts Blueprint Studio",
-  "description": "Interactive blueprint compiler, 2D connectivity visualizer, manifest generator, and activation simulator for the CompositeParts Spaceflight Simulator mod.",
-  "requestFramePermissions": []
-}
